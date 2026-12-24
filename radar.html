@@ -28,6 +28,14 @@
   .b-broke { background:#7f1d1d; color:#fecaca; }
   .b-ok { background:#14532d; color:#bbf7d0; }
   .foot { color: var(--mute); font-size: 12px; margin-top: 16px; }
+  h2 { font-size: 18px; margin: 24px 0 8px; }
+  .frow { display:grid; grid-template-columns: 150px 1fr 230px; gap:12px; align-items:center; margin:6px 0; font-size:14px; }
+  .fbar { height: 14px; background: var(--line); border-radius: 7px; }
+  .fbar > i { display:block; height:100%; border-radius:7px; }
+  .fnote { color: var(--mute); font-size: 12px; }
+  .toolbar { display:flex; gap:8px; margin: 24px 0 8px; align-items:center; }
+  button { background: var(--card); color: var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  button.on { background: var(--blue); color:#0f172a; border-color: var(--blue); font-weight:600; }
 </style>
 </head>
 <body>
@@ -37,6 +45,13 @@
 
   <section class="cards" id="cards"></section>
 
+  <h2>What really predicts a breakdown?</h2>
+  <section id="factors"></section>
+
+  <div class="toolbar">
+    <button id="btn-all" class="on">All cars by risk</button>
+    <button id="btn-miss">Only breakdowns the 80% rule missed</button>
+  </div>
   <table>
     <thead>
       <tr><th>#</th><th>Car</th><th>Breakdown risk</th><th>Wear (rule)</th><th>80% rule</th>
@@ -63,6 +78,20 @@ function renderCards(s) {
     ([n, l]) => `<div class="card"><div class="num">${esc(n)}</div><div class="lbl">${esc(l)}</div></div>`).join('');
 }
 
+const LABELS = {odometer_km: 'Total mileage', age_years: 'Car age', km_since_service: 'km since service',
+                avg_daily_km: 'Daily km', load_factor: 'Load factor'};
+
+function renderFactors(factors) {
+  document.getElementById('factors').innerHTML = [...factors].sort((a, b) => b.correlation - a.correlation).map(f => {
+    const w = Math.max(Math.abs(f.correlation), 0) / 0.5 * 100;      // 0.5 correlation fills the bar
+    const note = f.used ? `broke down: ${f.broke_avg.toLocaleString(undefined, {maximumFractionDigits: 2})} vs ok: ${f.ok_avg.toLocaleString(undefined, {maximumFractionDigits: 2})}`
+                        : 'no link, ignored by the score';
+    return `<div class="frow"><div>${esc(LABELS[f.name] || f.name)}</div>
+      <div class="fbar"><i style="width:${Math.min(w, 100)}%;background:${f.used ? 'var(--blue)' : 'var(--mute)'}"></i></div>
+      <div class="fnote">correlation ${f.correlation.toFixed(2)} · ${esc(note)}</div></div>`;
+  }).join('');
+}
+
 function renderRows(cars) {
   document.getElementById('rows').innerHTML = cars.map(c => {
     const missed = c.broke_down && !c.rule_flag;
@@ -81,7 +110,11 @@ function renderRows(cars) {
 
 fetch('/api/cars').then(r => r.json()).then(data => {
   renderCards(data.scorecard);
+  renderFactors(data.factors);
   renderRows(data.cars);
+  const all = document.getElementById('btn-all'), miss = document.getElementById('btn-miss');
+  all.onclick = () => { renderRows(data.cars); all.className = 'on'; miss.className = ''; };
+  miss.onclick = () => { renderRows(data.cars.filter(c => c.broke_down && !c.rule_flag)); miss.className = 'on'; all.className = ''; };
   document.getElementById('foot').textContent =
     `Rule: ${data.scorecard.warn_percent}% of ${data.scorecard.interval_km.toLocaleString()} km, computed by KM-Wächter's own needs_service(). ` +
     'History column is what really happened later in the labelled data. 120 cars is a small sample: a signal, not proof.';
