@@ -54,8 +54,9 @@ def build_payload() -> dict:
         "missed_caught_by_radar": sum(1 for c in missed if c["rank"] <= len(top)),
     }
     factors = [
-        {"name": name, "ok_avg": row["ok_avg"], "broke_avg": row["broke_avg"],
-         "correlation": row["correlation"], "used": row["correlation"] > analyze.MIN_CORRELATION}
+        {"name": name, "ok_avg": float(row["ok_avg"]), "broke_avg": float(row["broke_avg"]),
+         "correlation": float(row["correlation"]),
+         "used": bool(row["correlation"] > analyze.MIN_CORRELATION)}
         for name, row in comparison.iterrows()
     ]
     return {"cars": cars, "factors": factors, "scorecard": scorecard}
