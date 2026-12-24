@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Breakdown Radar - KM-Wächter</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#e2e8f0; --mute:#94a3b8;
+          --red:#ef4444; --amber:#f59e0b; --green:#22c55e; --blue:#38bdf8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { margin: 0; font-size: 28px; }
+  .sub { color: var(--mute); margin: 4px 0 20px; }
+  .cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .card .num { font-size: 30px; font-weight: 700; }
+  .card .lbl { color: var(--mute); font-size: 13px; }
+  table { width:100%; border-collapse: collapse; background:var(--card); border-radius:12px; overflow:hidden; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--line); font-size: 14px; }
+  th { color: var(--mute); font-weight: 600; position: sticky; top: 0; background: var(--card); }
+  .bar { height: 10px; border-radius: 5px; background: var(--line); min-width: 90px; }
+  .bar > i { display:block; height:100%; border-radius:5px; }
+  .badge { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .b-flag { background:#7f1d1d; color:#fecaca; }
+  .b-quiet { background:#334155; color:#cbd5e1; }
+  .b-miss { background:#78350f; color:#fde68a; }
+  .b-broke { background:#7f1d1d; color:#fecaca; }
+  .b-ok { background:#14532d; color:#bbf7d0; }
+  .foot { color: var(--mute); font-size: 12px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Breakdown Radar</h1>
+  <p class="sub">KM-Wächter's 80% rule only warns when a car is nearly worn. Radar ranks cars by how likely they are to break down, using what the history data actually predicts. Fictional company data.</p>
+
+  <section class="cards" id="cards"></section>
+
+  <table>
+    <thead>
+      <tr><th>#</th><th>Car</th><th>Breakdown risk</th><th>Wear (rule)</th><th>80% rule</th>
+          <th>km since service</th><th>km / day</th><th>Load</th><th>History</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="foot" id="foot"></p>
+</main>
+
+<script>
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const riskColor = r => r >= 75 ? 'var(--red)' : r >= 50 ? 'var(--amber)' : 'var(--green)';
+
+function renderCards(s) {
+  const cards = [
+    [s.cars, 'cars in the fleet history'],
+    [s.rule_flagged, `flagged by the ${s.warn_percent}% rule`],
+    [`${s.rule_caught} / ${s.breakdowns}`, 'breakdowns the rule flagged'],
+    [`${s.radar_caught} / ${s.breakdowns}`, `breakdowns in Radar's top ${s.rule_flagged}`],
+    [`${s.missed_caught_by_radar} / ${s.missed_by_rule}`, 'rule-missed breakdowns Radar ranks in its top ' + s.rule_flagged],
+  ];
+  document.getElementById('cards').innerHTML = cards.map(
+    ([n, l]) => `<div class="card"><div class="num">${esc(n)}</div><div class="lbl">${esc(l)}</div></div>`).join('');
+}
+
+function renderRows(cars) {
+  document.getElementById('rows').innerHTML = cars.map(c => {
+    const missed = c.broke_down && !c.rule_flag;
+    const rule = c.rule_flag ? '<span class="badge b-flag">FLAGGED</span>'
+                 : missed ? '<span class="badge b-miss">MISSED by rule</span>'
+                 : '<span class="badge b-quiet">quiet</span>';
+    const hist = c.broke_down ? '<span class="badge b-broke">broke down</span>' : '<span class="badge b-ok">ok</span>';
+    return `<tr>
+      <td>${c.rank}</td><td><b>${esc(c.id)}</b></td>
+      <td><div class="bar"><i style="width:${c.risk}%;background:${riskColor(c.risk)}"></i></div>${c.risk.toFixed(0)}</td>
+      <td>${c.wear_percent.toFixed(0)}%</td><td>${rule}</td>
+      <td>${c.km_since_service.toLocaleString()}</td><td>${c.avg_daily_km}</td>
+      <td>${c.load_factor.toFixed(2)}</td><td>${hist}</td></tr>`;
+  }).join('');
+}
+
+fetch('/api/cars').then(r => r.json()).then(data => {
+  renderCards(data.scorecard);
+  renderRows(data.cars);
+  document.getElementById('foot').textContent =
+    `Rule: ${data.scorecard.warn_percent}% of ${data.scorecard.interval_km.toLocaleString()} km, computed by KM-Wächter's own needs_service(). ` +
+    'History column is what really happened later in the labelled data. 120 cars is a small sample: a signal, not proof.';
+});
+</script>
+</body>
+</html>
